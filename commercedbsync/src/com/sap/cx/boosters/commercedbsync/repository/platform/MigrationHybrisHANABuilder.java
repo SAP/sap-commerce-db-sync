@@ -15,8 +15,10 @@ import org.apache.ddlutils.alteration.RemoveColumnChange;
 import org.apache.ddlutils.model.Column;
 import org.apache.ddlutils.model.Database;
 import org.apache.ddlutils.model.Table;
+import org.springframework.util.ReflectionUtils;
 
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.sql.Types;
 import java.util.Iterator;
 import java.util.List;
@@ -24,6 +26,8 @@ import java.util.Map;
 import java.util.stream.IntStream;
 
 public class MigrationHybrisHANABuilder extends HanaSqlBuilder {
+
+    private final Method nativeTypeDeterminatorMethod = getNativeTypeDeterminatorMethod();
 
     public MigrationHybrisHANABuilder(Platform platform, DatabaseSettings databaseSettings,
             final Iterable<ColumnNativeTypeDecorator> columnNativeTypeDecorators) {
@@ -36,7 +40,7 @@ public class MigrationHybrisHANABuilder extends HanaSqlBuilder {
          * core-advanced-deployment.xml:661 TODO implement more generic mapper for
          * special attrs
          */
-        final String nativeType = this.getNativeType(column);
+        final String nativeType = this.getNativeTypeFor(column);
 
         final int sizePos = nativeType.indexOf(SIZE_PLACEHOLDER);
         final StringBuilder sqlType = new StringBuilder();
@@ -119,4 +123,17 @@ public class MigrationHybrisHANABuilder extends HanaSqlBuilder {
                 .findAny().ifPresent(changedTable::removeColumn);
     }
 
+    private Method getNativeTypeDeterminatorMethod() {
+        final Method method = ReflectionUtils.findMethod(HanaSqlBuilder.class, "getNativeTypeFor", Column.class);
+        if (method == null) {
+            throw new IllegalStateException(
+                    "Could not find method 'getNativeTypeFor(Column)' on " + HanaSqlBuilder.class.getName());
+        }
+        ReflectionUtils.makeAccessible(method);
+        return method;
+    }
+
+    private String getNativeTypeFor(final Column column) {
+        return (String) ReflectionUtils.invokeMethod(nativeTypeDeterminatorMethod, this, column);
+    }
 }
